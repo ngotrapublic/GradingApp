@@ -21,6 +21,13 @@ function exDraw(present, size){
 const exBtns = (vals, cur, attrs) => vals.map(v => `<button class="${cur !== undefined && +cur === v ? 'on' : ''}" ${attrs} data-val="${v}">${v}</button>`).join('');
 const range = n => [...Array(n + 1).keys()];
 
+function exScoreRow(label, values, current, attrs, max){
+  return `<div class="exam-score-row">
+    <div class="exam-score-label">${esc(label)}${max === undefined ? '' : ` <small class="muted">/${max}</small>`}</div>
+    <div class="btns exam-score-options" role="group" aria-label="${esc(label)}">${exBtns(values, current, attrs)}</div>
+  </div>`;
+}
+
 function renderExam(m){
   const E = K().exam;
   if(!E){ m.innerHTML = `<p class="muted">${T('This course has no exam rubric.','Môn này chưa có rubric thi.')}</p>`; return; }
@@ -72,19 +79,19 @@ function renderExam(m){
       h += `<div class="panel">`;
       E.group.forEach(x => {
         if(!x[3]){ h += `<div class="lbl" style="margin-top:8px"><b>${esc(T(x[1],x[2]))}</b></div>`; return; }
-        h += `<div class="btns"><span class="lbl" style="flex:1 1 220px">${esc(T(x[1],x[2]))} <small class="muted">/${x[3]}</small></span>${exBtns(range(x[3]), exTeam(g)[x[0]], `data-exitem="${x[0]}" data-g="${g}"`)}</div>`;
+        h += exScoreRow(T(x[1],x[2]), range(x[3]), exTeam(g)[x[0]], `data-exitem="${x[0]}" data-g="${g}"`, x[3]);
       });
       h += `<p><b>${T('Group work','Phần nhóm')}: ${gsum(g)} / 35</b></p>`;
       mem.forEach(s => {
         const man = exMan(s.sid), p = examParts(s);
-        h += `<div class="card" style="padding:8px 10px;margin:8px 0"><div><b>${esc(s.name)}</b> <small class="muted">${esc(s.sid)}</small>
-          <span class="sc" style="float:right">${p.fail ? `<span class="zero">${T('FAIL','RỚT')} 0</span>` : p.total} / ${E.total}</span></div>`;
+        h += `<div class="card" style="padding:8px 10px;margin:8px 0"><div class="exam-student-heading"><div><b>${esc(s.name)}</b> <small class="muted">${esc(s.sid)}</small></div>
+          <span class="sc">${p.fail ? `<span class="zero">${T('FAIL','RỚT')} 0</span>` : p.total} / ${E.total}</span></div>`;
         E.individual.forEach(x => {
-          h += `<div class="btns"><span class="lbl" style="flex:1 1 220px">${esc(T(x[1],x[2]))}</span>${exBtns(range(x[3]), man[x[0]], `data-exind="${x[0]}" data-sid="${esc(s.sid)}"`)}</div>`;
+          h += exScoreRow(T(x[1],x[2]), range(x[3]), man[x[0]], `data-exind="${x[0]}" data-sid="${esc(s.sid)}"`);
         });
         const P = E.penalty;
-        h += `<div class="btns"><span class="lbl" style="flex:1 1 220px">${esc(T(P[1],P[2]))}</span>${exBtns([0,1,2,3,5,10], man.penalty, `data-exind="penalty" data-sid="${esc(s.sid)}"`)}</div>
-          <div class="btns"><input data-exnote="${esc(s.sid)}" value="${esc(man.note||'')}" placeholder="${T('Note (e.g. late, what you asked)','Ghi chú (vd đi trễ, câu đã hỏi)')}" style="flex:1">
+        h += exScoreRow(T(P[1],P[2]), [0,1,2,3,5,10], man.penalty, `data-exind="penalty" data-sid="${esc(s.sid)}"`);
+        h += `<div class="btns exam-student-fields"><input data-exnote="${esc(s.sid)}" value="${esc(man.note||'')}" placeholder="${T('Note (e.g. late, what you asked)','Ghi chú (vd đi trễ, câu đã hỏi)')}" style="flex:1">
           ${canManage() ? `<select data-move="${esc(s.sid)}">${gids.map(x=>`<option value="${x}" ${x===g?'selected':''}>${T('Group','Nhóm')} ${x}</option>`).join('')}<option value="${(gids.at(-1)||0)+1}">${T('New group','Nhóm mới')}</option></select>` : ''}</div></div>`;
       });
       h += `</div>`;

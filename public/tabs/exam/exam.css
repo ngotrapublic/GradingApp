@@ -57,3 +57,32 @@ body:has(.exam-projector[open]) { overflow: hidden; }
 @media (max-width: 460px) {
   .exam-projector-grid { grid-template-columns: 1fr; }
 }
+
+.exam-score-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.exam-score-label { font-size: 14px; line-height: 1.35; }
+.exam-score-options { gap: 6px; margin: 0; }
+.exam-score-options button { min-width: 40px; min-height: 36px; padding: 4px 6px; }
+.exam-student-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+.exam-student-heading .sc { white-space: nowrap; }
+.exam-student-fields input { min-width: 0; }
+
+@media (max-width: 760px) {
+  .exam-score-row { grid-template-columns: minmax(0, 1fr); }
+  .exam-score-options { display: grid; grid-template-columns: repeat(6, minmax(0, 44px)); }
+  .exam-score-options button { min-width: 0; min-height: 44px; }
+}
+@media (max-width: 350px) {
+  .exam-score-options { grid-template-columns: repeat(5, minmax(0, 44px)); }
+}
