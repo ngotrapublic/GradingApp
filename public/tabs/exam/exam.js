@@ -37,6 +37,8 @@ function renderExam(m){
   const gsum = g => E.group.filter(x=>x[3]).reduce((a,x)=>a+(+exTeam(g)[x[0]]||0),0);
   let h = `<div class="stats"><div><b>${st.length}</b>${T('students','SV')}</div><div><b>${absent.length}</b>${T('absent','vắng')}</div><div><b>${gids.length}</b>${T('groups','nhóm thi')}</div><div><b>${graded}</b>${T('graded','đã chấm xong')}</div></div>
     <p class="muted">${T('Students write their results on the exam paper. Mark here with the rubric: the group part once for the whole group, then each student.','SV vẫn ghi kết quả vào giấy thi. Chấm ở đây theo rubric: phần nhóm chấm một lần cho cả nhóm, rồi từng SV.')}</p>`;
+  const reference = canManage() && E.theoryReference;
+  const gradingNotes = canManage() && E.gradingNotes;
   const hasAssignments = st.some(s => exMan(s.sid).group);
   if(canManage() && hasAssignments){
     h = `<div class="btns exam-actions"><button class="btn warn" id="exreset">${T('Reset groups','Đặt lại nhóm')}</button></div>` + h;
@@ -80,6 +82,17 @@ function renderExam(m){
       E.group.forEach(x => {
         if(!x[3]){ h += `<div class="lbl" style="margin-top:8px"><b>${esc(T(x[1],x[2]))}</b></div>`; return; }
         h += exScoreRow(T(x[1],x[2]), range(x[3]), exTeam(g)[x[0]], `data-exitem="${x[0]}" data-g="${g}"`, x[3]);
+        const note = gradingNotes?.[x[0]];
+        if(note) h += `<aside class="exam-theory-reference exam-grading-note">${esc(T(...note))}</aside>`;
+        if(reference && x[0] === reference.criterion){
+          const format = new Intl.NumberFormat(T('en-US','vi-VN'), {minimumFractionDigits:3, maximumFractionDigits:3});
+          h += `<aside class="exam-theory-reference">
+            <strong>${T('Task 3 theoretical values (Figure 1)','Task 3 · Giá trị lý thuyết (Figure 1)')}</strong>
+            <ul>${reference.values.map(([label, value, unit]) => `<li>${esc(label)} = ${format.format(value)} ${esc(unit)}</li>`).join('')}</ul>
+            <small>${T('For Task 2, compare with the team’s measured supply voltage and actual resistor values.',
+                       'Khi chấm Task 2, đối chiếu theo điện áp nguồn đo được và trị số điện trở thực tế của nhóm.')}</small>
+          </aside>`;
+        }
       });
       h += `<p><b>${T('Group work','Phần nhóm')}: ${gsum(g)} / 35</b></p>`;
       mem.forEach(s => {

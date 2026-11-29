@@ -67,6 +67,23 @@ body:has(.exam-projector[open]) { overflow: hidden; }
   border-bottom: 1px solid var(--line);
 }
 .exam-score-label { font-size: 14px; line-height: 1.35; }
+.exam-theory-reference {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--g2);
+  background: var(--sel);
+  font-size: 14px;
+}
+.exam-theory-reference ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+.exam-theory-reference li { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.exam-grading-note { white-space: pre-line; }
 .exam-score-options { gap: 6px; margin: 0; }
 .exam-score-options button { min-width: 40px; min-height: 36px; padding: 4px 6px; }
 .exam-score-row:has([data-exind="penalty"]) .exam-score-label {
