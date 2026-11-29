@@ -1,4 +1,6 @@
 .exam-actions { margin: 0 0 12px; }
+.exam-groups-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 16px 0 8px; }
+.exam-groups-heading h2 { margin: 0; }
 .exam-group-summary { flex-wrap: wrap; }
 .exam-group-summary .exam-group-names { flex: 2 1 240px; overflow-wrap: anywhere; }
 
