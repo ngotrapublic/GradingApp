@@ -69,6 +69,18 @@ body:has(.exam-projector[open]) { overflow: hidden; }
 .exam-score-label { font-size: 14px; line-height: 1.35; }
 .exam-score-options { gap: 6px; margin: 0; }
 .exam-score-options button { min-width: 40px; min-height: 36px; padding: 4px 6px; }
+.exam-score-row:has([data-exind="penalty"]) .exam-score-label {
+  color: var(--bad);
+  font-weight: 600;
+}
+.exam-score-options button[data-exind="penalty"] {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+.exam-score-options button[data-exind="penalty"].on {
+  background: var(--bad);
+  color: #fff;
+}
 .exam-student-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
