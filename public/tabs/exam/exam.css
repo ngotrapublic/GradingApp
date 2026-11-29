@@ -1,0 +1,57 @@
+.exam-actions { margin: 0 0 12px; }
+.exam-group-summary { flex-wrap: wrap; }
+.exam-group-summary .exam-group-names { flex: 2 1 240px; overflow-wrap: anywhere; }
+
+.exam-projector {
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--txt);
+  padding: clamp(12px, 2.5vw, 36px);
+  overscroll-behavior: contain;
+}
+.exam-projector::backdrop { background: var(--bg); }
+body:has(.exam-projector[open]) { overflow: hidden; }
+.exam-projector-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: clamp(12px, 2vh, 22px);
+}
+.exam-projector-bar h2 { font-size: clamp(24px, 3vw, 46px); margin: 0; }
+.exam-projector-bar p { font-size: clamp(16px, 1.7vw, 26px); margin: 0; }
+.exam-projector-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(10px, 1.6vw, 24px);
+}
+.exam-projector-group {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: clamp(10px, 1.4vw, 20px);
+}
+.exam-projector-group h3 {
+  font-size: clamp(18px, 2vw, 32px);
+  color: var(--g2);
+  margin: 0 0 6px;
+}
+.exam-projector-group ul { list-style: none; margin: 0; padding: 0; }
+.exam-projector-group li {
+  font-size: clamp(17px, 2.05vw, 34px);
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .exam-projector-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 460px) {
+  .exam-projector-grid { grid-template-columns: 1fr; }
+}

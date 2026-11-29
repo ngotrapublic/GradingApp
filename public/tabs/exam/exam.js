@@ -30,12 +30,33 @@ function renderExam(m){
   const gsum = g => E.group.filter(x=>x[3]).reduce((a,x)=>a+(+exTeam(g)[x[0]]||0),0);
   let h = `<div class="stats"><div><b>${st.length}</b>${T('students','SV')}</div><div><b>${absent.length}</b>${T('absent','vắng')}</div><div><b>${gids.length}</b>${T('groups','nhóm thi')}</div><div><b>${graded}</b>${T('graded','đã chấm xong')}</div></div>
     <p class="muted">${T('Students write their results on the exam paper. Mark here with the rubric: the group part once for the whole group, then each student.','SV vẫn ghi kết quả vào giấy thi. Chấm ở đây theo rubric: phần nhóm chấm một lần cho cả nhóm, rồi từng SV.')}</p>`;
+  const hasAssignments = st.some(s => exMan(s.sid).group);
+  if(gids.length || (canManage() && hasAssignments)){
+    h = `<div class="btns exam-actions">
+      ${gids.length ? `<button class="on" id="exshow">${T('Show groups on TV','Chiếu danh sách nhóm')}</button>` : ''}
+      ${canManage() && hasAssignments ? `<button class="btn warn" id="exreset">${T('Reset groups','Đặt lại nhóm')}</button>` : ''}
+    </div>` + h;
+  }
+  if(gids.length){
+    h += `<dialog class="exam-projector" aria-labelledby="exam-projector-title">
+      <div class="exam-projector-bar">
+        <div><h2 id="exam-projector-title">${T('Exam groups','Nhóm thi')}</h2><p>${esc(C().name)}</p></div>
+        <form method="dialog"><button class="btn">${T('Close','Đóng')}</button></form>
+      </div>
+      <div class="exam-projector-grid">
+        ${gids.map(g => `<section class="exam-projector-group">
+          <h3>${T('Group','Nhóm')} ${g}</h3>
+          <ul>${groups[g].map(s => `<li>${esc(s.name)}</li>`).join('')}</ul>
+        </section>`).join('')}
+      </div>
+    </dialog>`;
+  }
   // before the exam: absent students, draw the groups
   if(canManage()){
-    h += `<details class="card" ${gids.length ? '' : 'open'} style="padding:10px 12px"><summary><b>${T('1. Absent students and exam groups','1. SV vắng và bốc nhóm thi')}</b></summary>
+    h += `<details class="card" ${hasAssignments ? '' : 'open'} style="padding:10px 12px"><summary><b>${T('1. Absent students and exam groups','1. SV vắng và bốc nhóm thi')}</b></summary>
       <p class="muted">${T('Tap the students who are absent (they get 0 and no group). Then draw the groups: random, '+E.groupSize+' per group (some groups of '+(E.groupSize-1)+' if needed).','Bấm vào SV vắng (SV vắng được 0, không vào nhóm). Rồi bốc nhóm: ngẫu nhiên, mỗi nhóm '+E.groupSize+' SV (vài nhóm '+(E.groupSize-1)+' nếu lẻ).')}</p>
       <div class="btns">${st.map(s => `<button class="${exMan(s.sid).absent ? 'warn on' : ''}" data-absent="${esc(s.sid)}">${esc(s.name)}${exMan(s.sid).absent ? ' – '+T('absent','vắng') : ''}</button>`).join('')}</div>
-      <div class="btns"><button class="on" id="exdraw">${gids.length ? T('Draw the groups again (deletes the group marks)','Bốc lại nhóm (xóa điểm nhóm đã chấm)') : T('Draw the exam groups','Bốc nhóm thi')}</button></div>
+      ${!hasAssignments ? `<div class="btns"><button class="on" id="exdraw" ${absent.length === st.length ? 'disabled' : ''}>${T('Draw the exam groups','Bốc nhóm thi')}</button></div>` : ''}
       ${noGroup.length && gids.length ? `<p class="zero">${T('Present but without a group','Có mặt nhưng chưa có nhóm')}: ${noGroup.map(s=>esc(s.name)).join(', ')} – ${T('choose a group for them below.','chọn nhóm cho các bạn này ở dưới.')}</p>
         <div class="btns">${noGroup.map(s=>`<label class="lbl">${esc(s.name)} <select data-move="${esc(s.sid)}"><option value="">–</option>${gids.map(g=>`<option value="${g}">${T('Group','Nhóm')} ${g}</option>`).join('')}<option value="${(gids.at(-1)||0)+1}">${T('New group','Nhóm mới')}</option></select></label>`).join('')}</div>` : ''}
     </details>`;
@@ -44,8 +65,8 @@ function renderExam(m){
   h += `<h2>${T('2. Mark each group','2. Chấm từng nhóm')}</h2>`;
   gids.forEach(g => {
     const mem = groups[g], open = S.exOpen === g, done = E.group.filter(x=>x[3] && exTeam(g)[x[0]] !== undefined).length, n = E.group.filter(x=>x[3]).length;
-    h += `<div class="card"><div class="team" data-exg="${g}" style="cursor:pointer"><span class="sp">${T('Group','Nhóm')} ${g}</span>
-      <span class="lbl">${mem.map(s=>esc(s.name)).join(', ')}</span><span class="sc">${gsum(g)}/35</span>
+    h += `<div class="card"><div class="team exam-group-summary" data-exg="${g}" style="cursor:pointer"><span class="sp">${T('Group','Nhóm')} ${g}</span>
+      <span class="lbl exam-group-names">${mem.map(s=>esc(s.name)).join(', ')}</span><span class="sc">${gsum(g)}/35</span>
       <span class="chip ${done===n?'tick':'open'}">${done}/${n}</span></div>`;
     if(open){
       h += `<div class="panel">`;
@@ -81,13 +102,41 @@ function bindExam(m){
   const save = async (sid, patch) => { S.data = await api('/api/record', {cls:S.cls, lab:'exam', sid, manual:{...exMan(sid), ...patch}}); };
   m.querySelectorAll('[data-absent]').forEach(b => b.onclick = async () => { const sid = b.dataset.absent, on = !exMan(sid).absent;
     await save(sid, {absent: on}); toast(on ? T('Marked absent','Đã đánh dấu vắng') : T('Present','Có mặt')); renderExam(m); });
-  if($('#exdraw')) $('#exdraw').onclick = async () => {
-    const had = Object.keys(exGroups()).length;
-    if(had && !confirm(T('Draw again? All group marks of the exam are deleted.','Bốc lại? Mọi điểm nhóm của bài thi sẽ bị xóa.'))) return;
-    const present = sorted().filter(s => !exMan(s.sid).absent), groups = exDraw(present, K().exam.groupSize);
-    sorted().filter(s => exMan(s.sid).absent).forEach(s => groups[s.sid] = null);
-    S.data = await api('/api/exam_groups', {cls:S.cls, groups, clear: !!had}); S.exOpen = null;
-    toast(T('Exam groups drawn','Đã bốc nhóm thi')); renderExam(m); };
+  const showGroups = () => m.querySelector('.exam-projector')?.showModal();
+  const show = m.querySelector('#exshow');
+  if(show) show.onclick = showGroups;
+  const reset = m.querySelector('#exreset');
+  if(reset) reset.onclick = async () => {
+    if(!confirm(T('Reset this class’s exam groups? Group marks will be deleted. Attendance and individual marks will be kept.',
+                  'Đặt lại nhóm thi của lớp này? Điểm nhóm sẽ bị xóa. Điểm danh và điểm cá nhân vẫn được giữ.'))) return;
+    reset.disabled = true;
+    try {
+      const groups = Object.fromEntries(sorted().filter(s => exMan(s.sid).group).map(s => [s.sid, null]));
+      S.data = await api('/api/exam_groups', {cls:S.cls, groups, clear:true});
+      S.exOpen = null;
+      renderExam(m);
+      m.querySelector('#exdraw')?.focus();
+      toast(T('Groups reset. You can draw again.','Đã đặt lại nhóm. Thầy có thể bốc nhóm lại.'));
+    } finally {
+      reset.disabled = false;
+    }
+  };
+  const draw = m.querySelector('#exdraw');
+  if(draw) draw.onclick = async () => {
+    draw.disabled = true;
+    try {
+      const students = sorted();
+      const present = students.filter(s => !exMan(s.sid).absent);
+      const groups = exDraw(present, K().exam.groupSize);
+      students.filter(s => exMan(s.sid).absent).forEach(s => groups[s.sid] = null);
+      S.data = await api('/api/exam_groups', {cls:S.cls, groups});
+      S.exOpen = null;
+      renderExam(m);
+      showGroups();
+    } finally {
+      draw.disabled = false;
+    }
+  };
   m.querySelectorAll('[data-exg]').forEach(e => e.onclick = () => { const g = +e.dataset.exg; S.exOpen = S.exOpen === g ? null : g; renderExam(m); });
   m.querySelectorAll('[data-exitem]').forEach(b => b.onclick = async () => { const g = b.dataset.g, f = b.dataset.exitem, cur = exTeam(g)[f], off = cur !== undefined && +cur === +b.dataset.val;
     S.data = await api('/api/team', {cls:S.cls, lab:'exam', team:g, field:f, value: off ? null : +b.dataset.val}); renderExam(m); });
