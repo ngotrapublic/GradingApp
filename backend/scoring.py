@@ -55,14 +55,30 @@ def score(C, lab, st, K=None):
     return total
 
 
+def exam_score(C, st, exam):
+    """Match the Exam tab's score, including deductions and absence."""
+    manual = C['labs'].get('exam', {}).get(st['sid'], {}).get('manual') or {}
+    if manual.get('absent') or manual.get('contrib') == 0:
+        return 0
+    group = C.get('team', {}).get('exam', {}).get(str(manual.get('group')), {})
+    group_score = sum(float(group.get(item[0]) or 0) for item in exam['group'] if item[3])
+    individual_score = sum(float(manual.get(item[0]) or 0) for item in exam['individual'])
+    penalty = min(float(manual.get('penalty') or 0), exam['penalty'][3])
+    return max(0, group_score + individual_score - penalty)
+
+
 def export_xlsx(classes, keypacks=None):
     """One sheet per class. keypacks = {course: keys_live(...)} when overrides exist."""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
     wb = Workbook(); wb.remove(wb.active)
     sheet_names = set()
     for C in classes:
-        K = (keypacks or {}).get(C['course']) or keys(C['course']); labs = list(K['labs']); full = sum(K['labs'][l]['total'] for l in labs)
+        K = (keypacks or {}).get(C['course']) or keys(C['course'])
+        labs = list(K['labs'])
+        full = sum(K['labs'][l]['total'] for l in labs)
+        exam = K.get('exam')
         name = f"{C['name']} {C['term']}".replace('[', '(').replace(']', ')')
         name = re.sub(r'[\\/*?:\x00-\x1f]', '-', name).strip().strip("'") or 'Class'
         title = name[:31].rstrip("'")
@@ -73,14 +89,24 @@ def export_xlsx(classes, keypacks=None):
             counter += 1
         sheet_names.add(title.casefold())
         ws = wb.create_sheet(title)
-        ws.append(['MSSV', 'Họ tên', 'Nhóm', 'TV', 'Mã đề'] + [f'Lab {l} (/{K["labs"][l]["total"]})' for l in labs] + [f'Tổng /{full:g}', 'Quy về /10'])
+        columns = [('MSSV', 14), ('Họ tên', 28)]
+        columns.extend((f'Lab {l} (/{K["labs"][l]["total"]})', 12) for l in labs)
+        if labs:
+            columns.append((f'Assignment (/{full:g})', 18))
+        if exam:
+            columns.append((f'Thi (/{exam["total"]:g})', 12))
+        ws.append([header for header, _ in columns])
         for c in ws[1]:
             c.font = Font(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor='549E39'); c.alignment = Alignment(horizontal='center', wrap_text=True)
-        for st in sorted(C['students'], key=lambda s: (int(s.get('team') or 99), int(s.get('member') or 9), s['name'])):
-            sc = [score(C, l, st, K) for l in labs]
-            total = sum(sc)
-            ws.append([st['sid'], st['name'], st.get('team'), st.get('member'), variant(C['vset'], st)] + sc + [total, round(total / full * 10, 2) if full else None])
-        for col, w in zip('ABCDEFGHIJK', [14, 28, 7, 5, 8, 11, 11, 11, 11, 10, 12]):
-            ws.column_dimensions[col].width = w
+        for st in sorted(C['students'], key=lambda student: student['name'].casefold()):
+            lab_scores = [score(C, l, st, K) for l in labs]
+            row = [st['sid'], st['name'], *lab_scores]
+            if labs:
+                row.append(sum(lab_scores))
+            if exam:
+                row.append(exam_score(C, st, exam))
+            ws.append(row)
+        for index, (_, width) in enumerate(columns, 1):
+            ws.column_dimensions[get_column_letter(index)].width = width
         ws.freeze_panes = 'C2'
     bio = io.BytesIO(); wb.save(bio); return bio.getvalue()
