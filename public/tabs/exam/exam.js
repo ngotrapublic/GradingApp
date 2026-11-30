@@ -1,6 +1,6 @@
 // Tab "Exam": the final exam. Students write their results on the exam paper; the examiner marks here with the rubric
 // (keys "exam"): group items once per exam group, contribution / personal skills / penalty per student.
-// Exam groups are drawn at random on the exam day (absent students left out), up to 3 per group, within the class.
+// Exam groups are drawn at random on the exam day (absent students left out), with balanced group sizes within the class.
 const exRec = sid => rec(sid, 'exam');
 const exMan = sid => exRec(sid).manual || {};
 const exTeam = g => teamRec(g, 'exam');
@@ -10,11 +10,13 @@ function exGroups(){
   sorted().forEach(s => { const g = exMan(s.sid).group; if(g && !exMan(s.sid).absent) (by[g] = by[g] || []).push(s); });
   return by;
 }
-// random groups of 3 (the last ones of 2 when the number does not divide), with crypto randomness
-function exDraw(present, size){
+// SE009.2 has six exam benches, including when all 19 students attend.
+const exGroupLimit = (cls = C()) => cls.course === 'SE009' && /^SE009\.2(?:\s|$)/.test(cls.name) ? 6 : Infinity;
+
+function exDraw(present, size, limit = Infinity){
   const a = [...present], r = new Uint32Array(a.length); crypto.getRandomValues(r);
   for(let i = a.length - 1; i > 0; i--){ const j = r[i] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
-  const n = Math.ceil(a.length / size), out = {};
+  const n = Math.min(Math.ceil(a.length / size), limit), out = {};
   a.forEach((s, i) => { out[s.sid] = i % n + 1; });
   return out;
 }
@@ -58,13 +60,21 @@ function renderExam(m){
     </dialog>`;
   }
   // before the exam: absent students, draw the groups
+  const groupLimit = exGroupLimit();
+  const nextGroup = Number.isFinite(groupLimit)
+    ? range(groupLimit).slice(1).find(g => !gids.includes(g))
+    : (gids.at(-1) || 0) + 1;
+  const newGroupOption = nextGroup ? `<option value="${nextGroup}">${T('New group','Nhóm mới')}</option>` : '';
   if(canManage()){
     h += `<details class="card" ${hasAssignments ? '' : 'open'} style="padding:10px 12px"><summary><b>${T('1. Absent students and exam groups','1. SV vắng và bốc nhóm thi')}</b></summary>
-      <p class="muted">${T('Tap the students who are absent (they get 0 and no group). Then draw the groups: random, '+E.groupSize+' per group (some groups of '+(E.groupSize-1)+' if needed).','Bấm vào SV vắng (SV vắng được 0, không vào nhóm). Rồi bốc nhóm: ngẫu nhiên, mỗi nhóm '+E.groupSize+' SV (vài nhóm '+(E.groupSize-1)+' nếu lẻ).')}</p>
+      <p class="muted">${T('Mark absent students before drawing groups.','Đánh dấu sinh viên vắng trước khi bốc nhóm.')}
+        ${Number.isFinite(groupLimit)
+          ? T(`Up to ${groupLimit} groups. With 19 students, one group has four members.`, `Tối đa ${groupLimit} nhóm. Nếu đủ 19 bạn, một nhóm sẽ có 4 người.`)
+          : T(`Groups are randomly drawn with up to ${E.groupSize} students per group.`, `Bốc nhóm ngẫu nhiên, tối đa ${E.groupSize} sinh viên mỗi nhóm.`)}</p>
       <div class="btns">${st.map(s => `<button class="${exMan(s.sid).absent ? 'warn on' : ''}" data-absent="${esc(s.sid)}">${esc(s.name)}${exMan(s.sid).absent ? ' – '+T('absent','vắng') : ''}</button>`).join('')}</div>
       ${!hasAssignments ? `<div class="btns"><button class="on" id="exdraw" ${absent.length === st.length ? 'disabled' : ''}>${T('Draw the exam groups','Bốc nhóm thi')}</button></div>` : ''}
       ${noGroup.length && gids.length ? `<p class="zero">${T('Present but without a group','Có mặt nhưng chưa có nhóm')}: ${noGroup.map(s=>esc(s.name)).join(', ')} – ${T('choose a group for them below.','chọn nhóm cho các bạn này ở dưới.')}</p>
-        <div class="btns">${noGroup.map(s=>`<label class="lbl">${esc(s.name)} <select data-move="${esc(s.sid)}"><option value="">–</option>${gids.map(g=>`<option value="${g}">${T('Group','Nhóm')} ${g}</option>`).join('')}<option value="${(gids.at(-1)||0)+1}">${T('New group','Nhóm mới')}</option></select></label>`).join('')}</div>` : ''}
+        <div class="btns">${noGroup.map(s=>`<label class="lbl">${esc(s.name)} <select data-move="${esc(s.sid)}"><option value="">–</option>${gids.map(g=>`<option value="${g}">${T('Group','Nhóm')} ${g}</option>`).join('')}${newGroupOption}</select></label>`).join('')}</div>` : ''}
     </details>`;
   }
   if(!gids.length){ h += `<p class="muted">${T('No exam groups yet.','Chưa có nhóm thi.')}</p>`; m.innerHTML = h; bindExam(m); return; }
@@ -105,7 +115,7 @@ function renderExam(m){
         const P = E.penalty;
         h += exScoreRow(T(P[1],P[2]), [0,1,2,3,5,10], man.penalty, `data-exind="penalty" data-sid="${esc(s.sid)}"`);
         h += `<div class="btns exam-student-fields"><input data-exnote="${esc(s.sid)}" value="${esc(man.note||'')}" placeholder="${T('Note (e.g. late, what you asked)','Ghi chú (vd đi trễ, câu đã hỏi)')}" style="flex:1">
-          ${canManage() ? `<select data-move="${esc(s.sid)}">${gids.map(x=>`<option value="${x}" ${x===g?'selected':''}>${T('Group','Nhóm')} ${x}</option>`).join('')}<option value="${(gids.at(-1)||0)+1}">${T('New group','Nhóm mới')}</option></select>` : ''}</div></div>`;
+          ${canManage() ? `<select data-move="${esc(s.sid)}">${gids.map(x=>`<option value="${x}" ${x===g?'selected':''}>${T('Group','Nhóm')} ${x}</option>`).join('')}${newGroupOption}</select>` : ''}</div></div>`;
       });
       h += `</div>`;
     }
@@ -146,7 +156,7 @@ function bindExam(m){
     try {
       const students = sorted();
       const present = students.filter(s => !exMan(s.sid).absent);
-      const groups = exDraw(present, K().exam.groupSize);
+      const groups = exDraw(present, K().exam.groupSize, exGroupLimit());
       students.filter(s => exMan(s.sid).absent).forEach(s => groups[s.sid] = null);
       S.data = await api('/api/exam_groups', {cls:S.cls, groups});
       S.exOpen = null;
