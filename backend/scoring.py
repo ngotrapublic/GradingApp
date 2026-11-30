@@ -95,16 +95,22 @@ def export_xlsx(classes, keypacks=None):
             columns.append((f'Assignment (/{full:g})', 18))
         if exam:
             columns.append((f'Thi (/{exam["total"]:g})', 12))
+            if labs:
+                columns.append((f'Tổng điểm (/{full + exam["total"]:g})', 18))
         ws.append([header for header, _ in columns])
         for c in ws[1]:
             c.font = Font(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor='549E39'); c.alignment = Alignment(horizontal='center', wrap_text=True)
         for st in sorted(C['students'], key=lambda student: student['name'].casefold()):
             lab_scores = [score(C, l, st, K) for l in labs]
+            assignment = sum(lab_scores)
             row = [st['sid'], st['name'], *lab_scores]
             if labs:
-                row.append(sum(lab_scores))
+                row.append(assignment)
             if exam:
-                row.append(exam_score(C, st, exam))
+                final_exam = exam_score(C, st, exam)
+                row.append(final_exam)
+                if labs:
+                    row.append(round(assignment + final_exam, 2))
             ws.append(row)
         for index, (_, width) in enumerate(columns, 1):
             ws.column_dimensions[get_column_letter(index)].width = width
