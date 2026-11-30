@@ -73,8 +73,27 @@ function renderSum(m){
       ${Object.keys(info.labCol).length?`<div class="btns"><span class="lbl">${T('Send labs:','Gửi các lab:')}</span>${Object.keys(info.labCol).sort().map(l=>`<label class="btn" style="padding:6px 10px"><input type="checkbox" data-gl="${l}" ${def.has(l)&&info.totCol<0?'checked':''}> Lab ${l}</label>`).join('')}</div>`:''}
       <div class="btns"><button class="on" id="gbdl">${T('Download the Canvas import file','Tải file import Canvas')}</button></div>`; } }
   h += `<h2>${T('Step 3 – On Canvas','Bước 3 – Trên Canvas')}</h2><p class="muted">${T('Canvas → <b>Grades</b> → <b>Import</b> → choose the downloaded file → check the changes → <b>Save</b>. Then post grades / announcements on Canvas as usual.','Canvas → <b>Grades</b> → <b>Import</b> → chọn file vừa tải → kiểm tra các thay đổi → <b>Save</b>. Sau đó công bố điểm / thông báo cho SV trên Canvas như bình thường.')}</p>`;
-  h += `<h2>${T('Marks','Bảng điểm')} ${esc(C().name)}</h2><div class="card scroll"><table><tr><th>${T('Name','Họ tên')}</th><th>${T('Team','Nhóm')}</th>${labs().map(l=>`<th>Lab ${l}<br><small>/${K().labs[l].total}</small></th>`).join('')}<th>${T('Total','Tổng')}<br><small>/${labs().reduce((a,l)=>a+K().labs[l].total,0)}</small></th>${K().exam?`<th>${T('Exam','Thi')}<br><small>/${K().exam.total}</small></th>`:''}</tr>
-   ${st.map(s=>{ const sc=labs().map(l=>score(s,l)); return `<tr><td>${esc(s.name)}<br><small class="muted">${esc(s.sid)}</small></td><td>${s.team||'–'}</td>${sc.map((x,i)=>{ const c=changedSince(labs()[i]).includes(s); return `<td class="num" ${c?'style="background:#fff7e0"':''}>${x}</td>`; }).join('')}<td class="num"><b>${sc.reduce((a,b)=>a+b,0)}</b></td>${K().exam?`<td class="num">${examScore(s)}</td>`:''}</tr>`; }).join('')}
+  const labIds = labs(), course = K(), exam = course.exam;
+  const labMax = labIds.reduce((total,l) => total + course.labs[l].total, 0);
+  const changedByLab = labIds.map(l => new Set(changedSince(l)));
+  h += `<h2>${T('Marks','Bảng điểm')} ${esc(C().name)}</h2><div class="card scroll"><table>
+    <tr><th>${T('Name','Họ tên')}</th><th>${T('Team','Nhóm')}</th>
+      ${labIds.map(l=>`<th>Lab ${l}<br><small>/${course.labs[l].total}</small></th>`).join('')}
+      <th>${exam ? T('Lab total','Tổng lab') : T('Total','Tổng')}<br><small>/${labMax}</small></th>
+      ${exam ? `<th>${T('Exam','Thi')}<br><small>/${exam.total}</small></th>
+        <th>${T('Overall total','Tổng cuối')}<br><small>/${labMax + exam.total}</small></th>` : ''}
+    </tr>
+    ${st.map(s => {
+      const labScores = labIds.map(l => score(s,l));
+      const labTotal = labScores.reduce((total,value) => total + value, 0);
+      const finalExam = exam ? examScore(s) : 0;
+      const overall = Math.round((labTotal + finalExam) * 100) / 100;
+      return `<tr><td>${esc(s.name)}<br><small class="muted">${esc(s.sid)}</small></td><td>${s.team||'–'}</td>
+        ${labScores.map((value,i) => `<td class="num" ${changedByLab[i].has(s) ? 'style="background:#fff7e0"' : ''}>${value}</td>`).join('')}
+        <td class="num"><b>${labTotal}</b></td>
+        ${exam ? `<td class="num">${finalExam}</td><td class="num"><b>${overall}</b></td>` : ''}
+      </tr>`;
+    }).join('')}
    </table></div><p class="muted">${T('Yellow cells: marks changed but not sent to Canvas yet.','Ô vàng: điểm đã đổi, chưa đưa lên Canvas.')}</p>
    <div class="btns"><a class="btn" href="/api/export.xlsx?cls=${S.cls}" style="text-decoration:none">${T('Download Excel (this class)','Tải Excel (lớp này)')}</a><a class="btn" href="/api/export.xlsx" style="text-decoration:none">${T('Excel: all my classes','Excel: tất cả lớp của tôi')}</a><button id="archive">${T('Excel with photos (archive, this class)','Excel kèm ảnh (lưu trữ, lớp này)')}</button></div>
    <p class="muted">${T('Excel with photos: one sheet per lab, the marks and the photos of each student on the same row. It can take a minute.','Excel kèm ảnh: mỗi lab một sheet, điểm và ảnh mạch của từng SV trên cùng một dòng. Có thể mất khoảng 1 phút.')}</p>`;
