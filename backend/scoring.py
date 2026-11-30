@@ -1,5 +1,5 @@
 """Variant numbers, the scoring rule (same as the web page) and the Excel export."""
-import io, math
+import io, math, re
 
 from .courses import keys
 
@@ -60,15 +60,26 @@ def export_xlsx(classes, keypacks=None):
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
     wb = Workbook(); wb.remove(wb.active)
+    sheet_names = set()
     for C in classes:
         K = (keypacks or {}).get(C['course']) or keys(C['course']); labs = list(K['labs']); full = sum(K['labs'][l]['total'] for l in labs)
-        ws = wb.create_sheet(f"{C['name']} {C['term']}"[:30].replace('/', '-'))
+        name = f"{C['name']} {C['term']}".replace('[', '(').replace(']', ')')
+        name = re.sub(r'[\\/*?:\x00-\x1f]', '-', name).strip().strip("'") or 'Class'
+        title = name[:31].rstrip("'")
+        counter = 2
+        while title.casefold() in sheet_names:
+            suffix = f' ({counter})'
+            title = name[:31 - len(suffix)] + suffix
+            counter += 1
+        sheet_names.add(title.casefold())
+        ws = wb.create_sheet(title)
         ws.append(['MSSV', 'Họ tên', 'Nhóm', 'TV', 'Mã đề'] + [f'Lab {l} (/{K["labs"][l]["total"]})' for l in labs] + [f'Tổng /{full:g}', 'Quy về /10'])
         for c in ws[1]:
             c.font = Font(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor='549E39'); c.alignment = Alignment(horizontal='center', wrap_text=True)
         for st in sorted(C['students'], key=lambda s: (int(s.get('team') or 99), int(s.get('member') or 9), s['name'])):
             sc = [score(C, l, st, K) for l in labs]
-            ws.append([st['sid'], st['name'], st.get('team'), st.get('member'), variant(C['vset'], st)] + sc + [sum(sc), round(sum(sc) / full * 10, 2)])
+            total = sum(sc)
+            ws.append([st['sid'], st['name'], st.get('team'), st.get('member'), variant(C['vset'], st)] + sc + [total, round(total / full * 10, 2) if full else None])
         for col, w in zip('ABCDEFGHIJK', [14, 28, 7, 5, 8, 11, 11, 11, 11, 10, 12]):
             ws.column_dimensions[col].width = w
         ws.freeze_panes = 'C2'
