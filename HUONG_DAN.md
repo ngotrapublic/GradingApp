@@ -159,4 +159,6 @@ GradingApp/
 
 Khi Day 3 mở, quét QR hoặc mở link quiz trên localhost, rồi nhập tên và MSSV để xem thử form. Cả hai nút đều vào cùng quiz. Bản xem thử không ghi lựa chọn vào cơ sở dữ liệu.
 
-Bản triển khai mặc định tắt form. Để mở cho lớp đã được xác nhận tham gia, đặt biến môi trường `SE010_RESEARCH_NOTICE` thành một đối tượng JSON có các trường `class_id` (ID lớp dạng số), `version` (mã phiên bản thông báo), `vi` và `en` (nội dung thông báo đã được duyệt). Nội dung cần có mục đích, dữ liệu sử dụng, người có quyền truy cập, thông tin liên hệ và cách rút lại đồng ý. Mở Day 3 cho lớp đó để hiển thị form. Mỗi lựa chọn được ghi một lần theo lớp, sinh viên và phiên bản thông báo. Điểm và điểm danh không dùng dữ liệu từ form này.
+Đăng nhập admin trên GradingApp, chọn lớp SE010 rồi vào **Quiz → Day 3 → Form đồng ý nghiên cứu**. Nhập phiên bản và thông báo đã duyệt bằng tiếng Việt và tiếng Anh, chọn **Hiện form cho sinh viên**, rồi bấm **Lưu cấu hình**. Khi Day 3 đang mở, form xuất hiện sau bước nhập tên và MSSV. Để tắt, bỏ chọn và lưu lại ngay trên web.
+
+Nội dung thông báo cần có mục đích, dữ liệu sử dụng, người có quyền truy cập, thông tin liên hệ và cách rút lại đồng ý. App ghi một lựa chọn theo lớp, sinh viên và nội dung thông báo. Nếu sửa nội dung hoặc đổi phiên bản, sinh viên sẽ được hỏi lại. Điểm và điểm danh không dùng dữ liệu từ form này. Cấu hình cũ bằng `SE010_RESEARCH_NOTICE` tiếp tục được dùng cho tới lần đầu admin lưu cấu hình lớp trên web.

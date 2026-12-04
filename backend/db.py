@@ -39,6 +39,10 @@ CREATE TABLE IF NOT EXISTS quiz_reveal (class_id INTEGER, slug TEXT, sid TEXT, s
                                         staff_ok INTEGER DEFAULT 0, staff_ok_at TEXT,
                                         PRIMARY KEY (class_id, slug, sid));
 CREATE TABLE IF NOT EXISTS quiz_sessions (token TEXT PRIMARY KEY, sid TEXT, name TEXT, class_id INTEGER, created TEXT);
+CREATE TABLE IF NOT EXISTS quiz_research_notice (
+    class_id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL, version TEXT NOT NULL,
+    vi TEXT NOT NULL, en TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS quiz_research_consent (
     class_id INTEGER, sid TEXT, notice_version TEXT, agreed INTEGER NOT NULL, decided_at DOUBLE PRECISION NOT NULL,
     PRIMARY KEY (class_id, sid, notice_version)
@@ -210,9 +214,9 @@ def set_gradebook(con, class_id, t, name, rows):
 
 
 def delete_class(con, class_id):
-    for t in ('records', 'team_marks', 'sync', 'gradebook', 'publish', 'photos', 'submissions', 'enrollments', 'class_staff'):
+    for t in ('records', 'team_marks', 'sync', 'gradebook', 'publish', 'photos', 'submissions', 'enrollments', 'class_staff',
+              'quiz_research_notice', 'quiz_research_consent'):
         con.execute(f'DELETE FROM {t} WHERE class_id=?', (class_id,))
-    con.execute('DELETE FROM quiz_research_consent WHERE class_id=?', (class_id,))
     con.execute('DELETE FROM classes WHERE id=?', (class_id,))
 
 

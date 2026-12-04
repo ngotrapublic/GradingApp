@@ -1,11 +1,13 @@
 async function renderQuiz(root) {
+  const classId = S.cls;
   let j;
   try {
-    j = await api('/api/quiz?cls=' + encodeURIComponent(S.cls));
+    j = await api('/api/quiz?cls=' + encodeURIComponent(classId));
   } catch (e) {
     root.innerHTML = `<p class="muted">${T('Could not load quiz.', 'Không tải được quiz.')}</p>`;
     return;
   }
+  if (S.cls !== classId || !root.isConnected) return;
   if (!j.has_quizzes) {
     root.innerHTML = `<p class="muted">${T('This course has no quiz banks.', 'Môn này chưa có ngân hàng quiz.')}</p>`;
     return;
@@ -25,6 +27,7 @@ async function renderQuiz(root) {
           ${s.open ? T('Close', 'Đóng') : T('Open', 'Mở')}</button>
       </div>
       <button class="btn" data-roster="${esc(s.slug)}" style="margin-top:8px">${T('Roster', 'Danh sách')}</button>
+      ${s.slug === 'day3' && j.research_form ? researchFormSettings(j.research_form, s.open) : ''}
     </div>`;
   });
   h += `<div id="qroster"></div>`;
@@ -40,8 +43,50 @@ async function renderQuiz(root) {
       b.disabled = false;
     }
   });
+  const researchForm = root.querySelector('#quiz-research-form');
+  if (researchForm) researchForm.onsubmit = async event => {
+    event.preventDefault();
+    const button = researchForm.querySelector('button');
+    button.disabled = true;
+    try {
+      const fields = new FormData(researchForm);
+      await api('/api/quiz', {
+        cls: +classId, slug: 'day3', action: 'research_notice',
+        enabled: fields.has('enabled'), version: fields.get('version'),
+        vi: fields.get('vi'), en: fields.get('en'),
+      });
+      toast(T('Research form settings saved.', 'Đã lưu cấu hình form nghiên cứu.'));
+      if (S.cls === classId && root.isConnected) await renderQuiz(root);
+    } catch (error) {
+      // api() shows the validation or connection error.
+    } finally {
+      button.disabled = false;
+    }
+  };
   root.querySelectorAll('[data-roster]').forEach(b => b.onclick = () => loadQuizRoster(b.dataset.roster));
 }
+
+function researchFormSettings(form, quizOpen) {
+  const status = !form.enabled ? T('Off', 'Đang tắt') : quizOpen
+    ? T('On', 'Đang bật') : T('On, waiting for Day 3 to open', 'Đã bật, chờ mở Day 3');
+  return `<details style="margin-top:8px">
+    <summary>${T('Research consent form', 'Form đồng ý nghiên cứu')} · ${status}</summary>
+    <form id="quiz-research-form">
+      <p class="muted">${T('Use the approved student notice. Changing the version or text asks students to choose again.',
+        'Dùng thông báo cho sinh viên đã được duyệt. Nếu đổi phiên bản hoặc nội dung, sinh viên sẽ được hỏi lại.')}</p>
+      <p><label>${T('Notice version', 'Phiên bản thông báo')}
+        <input name="version" maxlength="80" value="${esc(form.version || '')}"></label></p>
+      <p><label>${T('Vietnamese notice', 'Thông báo tiếng Việt')}<br>
+        <textarea name="vi" rows="5" maxlength="12000">${esc(form.vi || '')}</textarea></label></p>
+      <p><label>${T('English notice', 'Thông báo tiếng Anh')}<br>
+        <textarea name="en" rows="5" maxlength="12000">${esc(form.en || '')}</textarea></label></p>
+      <p><label><input type="checkbox" name="enabled" ${form.enabled ? 'checked' : ''}>
+        ${T('Show form to students', 'Hiện form cho sinh viên')}</label></p>
+      <button type="submit" class="btn pri">${T('Save settings', 'Lưu cấu hình')}</button>
+    </form>
+  </details>`;
+}
+
 
 async function loadQuizRoster(slug) {
   const box = $('#qroster');

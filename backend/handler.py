@@ -2,7 +2,7 @@
 
 Staff (admin / lecturer / TA) sign in with username + password; students with student ID + password.
 Per class: the owner (lecturer) and the admin may do everything ('manage'); a TA may grade and open cards / submissions ('grade')."""
-import base64, http.server, io, json, math, os, re, secrets, socketserver, time, urllib.parse
+import base64, hashlib, http.server, io, json, math, os, re, secrets, socketserver, time, urllib.parse
 
 from .config import LOCK, PORT, STATIC
 from .courses import COURSES, asset, keys, keys_live
@@ -1058,6 +1058,9 @@ def staff_quiz_get(self, con, me, query):
         'has_quizzes': course_has_quizzes(row['course']),
         'sets': sets, 'roster': roster, 'log': log, 'slug': slug,
         'quiz_url': f'/quiz/?cls={cid}',
+        'research_form': (_quiz_research_config(con, cid) or {'enabled': False})
+        if row['course'] == 'SE010' and me['role'] == 'admin' and any(b['slug'] == 'day3' for b in banks)
+        else None,
     })
 
 
@@ -1070,6 +1073,25 @@ def staff_quiz_post(self, con, me, body):
     slug = str(body.get('slug') or '').strip()
     if not row or not slug or not load_bank(row['course'], slug):
         return self.send_json(err('Quiz set not found.', 'Không tìm thấy bộ quiz.'), 404)
+    if body.get('action') == 'research_notice':
+        if me['role'] != 'admin' or row['course'] != 'SE010' or slug != 'day3':
+            return self.send_json(NO_RIGHT, 403)
+        enabled = body.get('enabled')
+        fields = [body.get(key, '') for key in ('version', 'vi', 'en')]
+        if type(enabled) is not bool or any(not isinstance(value, str) for value in fields):
+            return self.send_json(err('Invalid form settings.', 'Cấu hình form không hợp lệ.'), 400)
+        version, vi, en = (value.strip() for value in fields)
+        if len(version) > 80 or max(len(vi), len(en)) > 12000:
+            return self.send_json(err('The version or notice is too long.', 'Phiên bản hoặc thông báo quá dài.'), 400)
+        if enabled and not (version and vi and en):
+            return self.send_json(err('Enter a version and both translations before enabling the form.',
+                                      'Nhập phiên bản và cả hai bản dịch trước khi bật form.'), 400)
+        con.execute(
+            'INSERT INTO quiz_research_notice (class_id, enabled, version, vi, en) VALUES (?,?,?,?,?) '
+            'ON CONFLICT(class_id) DO UPDATE SET enabled=excluded.enabled, version=excluded.version, '
+            'vi=excluded.vi, en=excluded.en', (cid, int(enabled), version, vi, en))
+        con.commit()
+        return self.send_json({'ok': True})
     if body.get('action') == 'reset':
         sid = str(body.get('sid') or '').strip().upper()
         if not sid:
@@ -1126,23 +1148,37 @@ def public_quiz_class_info(self, con):
     })
 
 
-def _quiz_research_notice(con, cid, course):
-    """Use a versioned participant notice explicitly configured for this class."""
-    if course != 'SE010':
-        return None
+def _quiz_research_config(con, cid):
+    saved = con.execute('SELECT enabled, version, vi, en FROM quiz_research_notice WHERE class_id=?', (cid,)).fetchone()
+    if saved:
+        return {**dict(saved), 'enabled': bool(saved['enabled'])}
     try:
         notice = json.loads(os.environ.get('SE010_RESEARCH_NOTICE', 'null'))
     except json.JSONDecodeError:
         return None
-    if not isinstance(notice, dict) or notice.get('class_id') != cid:
+    keys = ('version', 'vi', 'en')
+    if (not isinstance(notice, dict) or notice.get('class_id') != cid
+            or not all(isinstance(notice.get(key), str) and notice[key].strip() for key in keys)):
         return None
-    fields = ('version', 'en', 'vi')
-    if not all(isinstance(notice.get(key), str) and notice[key].strip() for key in fields):
+    return {**{key: notice[key] for key in keys}, 'enabled': True, 'legacy': True}
+
+
+def _quiz_research_notice(con, cid, course):
+    """Return the enabled, versioned participant notice while Day 3 is open."""
+    if course != 'SE010':
+        return None
+    config = _quiz_research_config(con, cid)
+    if not config or not config['enabled']:
         return None
     opened = con.execute("SELECT open FROM quiz_publish WHERE class_id=? AND slug='day3'", (cid,)).fetchone()
     if not opened or not opened['open']:
         return None
-    return {key: notice[key] for key in fields}
+    notice = {key: config[key] for key in ('version', 'vi', 'en')}
+    # If text changes, a decision for the old text must not count for the new notice.
+    if not config.get('legacy'):
+        fingerprint = hashlib.sha256(json.dumps(notice, sort_keys=True).encode()).hexdigest()
+        notice['version'] = f"{notice['version']}:{fingerprint}"
+    return notice
 
 
 def public_quiz_research_consent(self, con, qu, body):
@@ -1216,7 +1252,7 @@ def public_quiz_me(self, con):
         if decided:
             notice = None
     elif (row['course'] == 'SE010' and any(item['slug'] == 'day3' for item in sets)
-          and _local_theory_test(self)):
+          and _local_theory_test(self) and _quiz_research_config(con, row['id']) is None):
         notice = {'preview': True, 'version': 'preview'}
     return self.send_json({
         'sid': qu['sid'],
