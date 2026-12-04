@@ -154,3 +154,9 @@ GradingApp/
 │       └── users/         Tài khoản (admin)
 └── data/                  dữ liệu khi chạy trên laptop (grading.db) – sao lưu thư mục này
 ```
+
+### Form đồng ý nghiên cứu SE010 Day 3
+
+Khi Day 3 mở, quét QR hoặc mở link quiz trên localhost, rồi nhập tên và MSSV để xem thử form. Cả hai nút đều vào cùng quiz. Bản xem thử không ghi lựa chọn vào cơ sở dữ liệu.
+
+Bản triển khai mặc định tắt form. Để mở cho lớp đã được xác nhận tham gia, đặt biến môi trường `SE010_RESEARCH_NOTICE` thành một đối tượng JSON có các trường `class_id` (ID lớp dạng số), `version` (mã phiên bản thông báo), `vi` và `en` (nội dung thông báo đã được duyệt). Nội dung cần có mục đích, dữ liệu sử dụng, người có quyền truy cập, thông tin liên hệ và cách rút lại đồng ý. Mở Day 3 cho lớp đó để hiển thị form. Mỗi lựa chọn được ghi một lần theo lớp, sinh viên và phiên bản thông báo. Điểm và điểm danh không dùng dữ liệu từ form này.

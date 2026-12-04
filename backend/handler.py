@@ -542,7 +542,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                 con.execute('DELETE FROM quiz_sessions WHERE token=?', (tok,))
             return self.send_json({'ok': True}, cookie=self.set_cookie('qtok', '', 0, 'Lax'))
         if path in ('/api/public/quiz/start', '/api/public/quiz/submit', '/api/public/quiz/review',
-                    '/api/public/quiz/finish_explain', '/api/public/quiz/read_start', '/api/public/quiz/read_done'):
+                    '/api/public/quiz/finish_explain', '/api/public/quiz/read_start', '/api/public/quiz/read_done',
+                    '/api/public/quiz/research_consent'):
             if not is_phone_or_tablet_ua(self.headers.get('User-Agent'), self.headers.get('X-Quiz-Client')):
                 return self.send_json(QUIZ_DEVICE, 403)
             qu = self.quiz_user(con)
@@ -550,6 +551,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                 return self.send_json(err('Please enter your name and student ID again.', 'Nhập lại họ tên và MSSV.'), 401)
             if not allow(con, 'quiz:' + qu['sid'], 60):
                 return self.send_json(TOO_MANY, 429)
+            if path == '/api/public/quiz/research_consent':
+                return public_quiz_research_consent(self, con, qu, body)
             if path == '/api/public/quiz/read_start':
                 return self.public_quiz_read_start(con, qu, body)
             if path == '/api/public/quiz/read_done':
@@ -1123,6 +1126,42 @@ def public_quiz_class_info(self, con):
     })
 
 
+def _quiz_research_notice(con, cid, course):
+    """Use a versioned participant notice explicitly configured for this class."""
+    if course != 'SE010':
+        return None
+    try:
+        notice = json.loads(os.environ.get('SE010_RESEARCH_NOTICE', 'null'))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(notice, dict) or notice.get('class_id') != cid:
+        return None
+    fields = ('version', 'en', 'vi')
+    if not all(isinstance(notice.get(key), str) and notice[key].strip() for key in fields):
+        return None
+    opened = con.execute("SELECT open FROM quiz_publish WHERE class_id=? AND slug='day3'", (cid,)).fetchone()
+    if not opened or not opened['open']:
+        return None
+    return {key: notice[key] for key in fields}
+
+
+def public_quiz_research_consent(self, con, qu, body):
+    cid = qu['class_id']
+    row = con.execute('SELECT course FROM classes WHERE id=?', (cid,)).fetchone()
+    notice = _quiz_research_notice(con, cid, row['course']) if row else None
+    if not notice:
+        return self.send_json(err('The research form is closed.', 'Form nghiên cứu chưa mở.'), 403)
+    if body.get('version') != notice['version'] or type(body.get('agreed')) is not bool:
+        return self.send_json(err('Please reopen the current form and choose an option.',
+                                  'Hãy mở lại form hiện tại và chọn một phương án.'), 400)
+    con.execute(
+        'INSERT INTO quiz_research_consent (class_id, sid, notice_version, agreed, decided_at) VALUES (?,?,?,?,?) '
+        'ON CONFLICT(class_id, sid, notice_version) DO NOTHING',
+        (cid, qu['sid'], notice['version'], int(body['agreed']), time.time()))
+    con.commit()
+    return self.send_json({'ok': True})
+
+
 def public_quiz_me(self, con):
     """Current free quiz session + open sets."""
     qu = self.quiz_user(con)
@@ -1169,6 +1208,16 @@ def public_quiz_me(self, con):
             'leave_count': leaves,
             'cooldown_sec': wait if not attended else 0,
         })
+    notice = _quiz_research_notice(con, row['id'], row['course'])
+    if notice:
+        decided = con.execute(
+            'SELECT 1 FROM quiz_research_consent WHERE class_id=? AND sid=? AND notice_version=?',
+            (row['id'], qu['sid'], notice['version'])).fetchone()
+        if decided:
+            notice = None
+    elif (row['course'] == 'SE010' and any(item['slug'] == 'day3' for item in sets)
+          and _local_theory_test(self)):
+        notice = {'preview': True, 'version': 'preview'}
     return self.send_json({
         'sid': qu['sid'],
         'name': qu['name'],
@@ -1176,6 +1225,7 @@ def public_quiz_me(self, con):
         'className': row['name'],
         'term': row['term'],
         'courseName': COURSES.get(row['course'], {}).get('name', row['course']),
+        'research_notice': notice,
         'sets': sets,
     })
 

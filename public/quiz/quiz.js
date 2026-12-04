@@ -282,6 +282,38 @@ function renderIdentify(app) {
   $('#name').focus();
 }
 
+function renderResearchNotice(app, notice) {
+  const previewText = T(
+    'This is a local preview. The study would use selected quiz and application responses and submission times to investigate learning. This preview does not record research consent.',
+    'Đây là bản xem thử trên localhost. Nghiên cứu dự kiến dùng một số câu trả lời trong quiz và phần áp dụng, cùng thời điểm nộp, để tìm hiểu quá trình học. Bản xem thử không lưu đồng ý nghiên cứu.');
+  const details = notice.preview ? previewText : (LANG === 'vi' ? notice.vi : notice.en);
+  app.innerHTML = headBar() + `<main><section class="qcard card">
+    <h2>${T('Research participation', 'Tham gia nghiên cứu')}${notice.preview ? T(' (preview)', ' (xem thử)') : ''}</h2>
+    ${details.split(/\n+/).filter(Boolean).map(paragraph => `<p>${esc(paragraph)}</p>`).join('')}
+    <p><b>${T('Participation is voluntary. Either choice gives you the same quiz, grades, and attendance rules.',
+      'Việc tham gia là tự nguyện. Cả hai lựa chọn đều vào cùng một bài quiz và áp dụng cùng cách tính điểm, điểm danh.')}</b></p>
+    <button type="button" class="big on" data-consent="yes">${T('I agree', 'Tôi đồng ý')}</button>
+    <button type="button" class="big" data-consent="no">${T('I do not agree', 'Tôi không đồng ý')}</button>
+  </section></main>`;
+  bindLangToggle(app);
+  const out = $('#out'); if (out) out.onclick = signOut;
+  const buttons = [...app.querySelectorAll('[data-consent]')];
+  buttons.forEach(button => button.onclick = async () => {
+    buttons.forEach(item => { item.disabled = true; });
+    try {
+      if (!notice.preview && !await post('/api/public/quiz/research_consent', {
+        version: notice.version, agreed: button.dataset.consent === 'yes',
+      })) return;
+      if (Q.me?.research_notice === notice) {
+        Q.me.research_notice = null;
+        render();
+      }
+    } finally {
+      buttons.forEach(item => { item.disabled = false; });
+    }
+  });
+}
+
 function renderHome(app) {
   const I = Q.me;
   let h = headBar() + `<main><div class="card who"><div class="nm">${esc(I.name)}</div>
@@ -908,6 +940,7 @@ function render() {
   if (Q.explain) return Q.explain.i >= Q.explain.review.length ? showAttendanceAsk() : renderExplain(app);
   if (Q.paper) return renderPaper(app);
   if (Q.result) return renderResult(app);
+  if (Q.me?.research_notice) return renderResearchNotice(app, Q.me.research_notice);
   if (Q.me) return renderHome(app);
   return renderIdentify(app);
 }
