@@ -1,4 +1,4 @@
-const APP_VERSION = '0.0.72';
+const APP_VERSION = '0.0.73';
 
 function showAppVersion() {
   const el = document.getElementById('app-ver');

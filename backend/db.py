@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS quiz_reveal (class_id INTEGER, slug TEXT, sid TEXT, s
 CREATE TABLE IF NOT EXISTS quiz_sessions (token TEXT PRIMARY KEY, sid TEXT, name TEXT, class_id INTEGER, created TEXT);
 CREATE TABLE IF NOT EXISTS quiz_research_notice (
     class_id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL, version TEXT NOT NULL,
-    vi TEXT NOT NULL, en TEXT NOT NULL
+    vi TEXT NOT NULL, en TEXT NOT NULL, all_days INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS quiz_research_consent (
     class_id INTEGER, sid TEXT, notice_version TEXT, agreed INTEGER NOT NULL, decided_at DOUBLE PRECISION NOT NULL,
@@ -119,6 +119,7 @@ def init_db():
         for table, definitions in (
             ('quiz_attempts', {'opened_at': 'DOUBLE PRECISION', 'submitted_at': 'DOUBLE PRECISION', 'follow_up': 'TEXT'}),
             ('quiz_preread', {'session_started': 'DOUBLE PRECISION'}),
+            ('quiz_research_notice', {'all_days': 'INTEGER NOT NULL DEFAULT 0'}),
         ):
             columns = set() if PG else {r[1] for r in con.execute(f'PRAGMA table_info({table})').fetchall()}
             for column, datatype in definitions.items():

@@ -18,6 +18,7 @@ async function renderQuiz(root) {
     <p class="muted">${T('Open QR to show the link and the English student notice (copyable) side by side.', 'Bấm QR để hiện link và thông báo tiếng Anh cho SV (copy được) cạnh nhau.')}</p>
     <p class="muted">${T('Free name+ID. Each student gets a unique shuffle. Pass then forced English explanations (silent 10s/item) before attendance. Reset clears a student.', 'Họ tên+MSSV tự do. Mỗi SV một đề xáo riêng. Đạt rồi phải đọc giải thích tiếng Anh (im lặng ≥10s/câu) mới điểm danh. Reset để cho làm lại.')}</p>
   </div>`;
+  if (j.research_form) h += researchFormSettings(j.research_form, j.sets);
   j.sets.forEach(s => {
     h += `<div class="card" style="padding:12px;margin-bottom:10px">
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
@@ -27,7 +28,6 @@ async function renderQuiz(root) {
           ${s.open ? T('Close', 'Đóng') : T('Open', 'Mở')}</button>
       </div>
       <button class="btn" data-roster="${esc(s.slug)}" style="margin-top:8px">${T('Roster', 'Danh sách')}</button>
-      ${s.slug === 'day3' && j.research_form ? researchFormSettings(j.research_form, s.open) : ''}
     </div>`;
   });
   h += `<div id="qroster"></div>`;
@@ -52,7 +52,7 @@ async function renderQuiz(root) {
       const fields = new FormData(researchForm);
       await api('/api/quiz', {
         cls: +classId, slug: 'day3', action: 'research_notice',
-        enabled: fields.has('enabled'), version: fields.get('version'),
+        enabled: fields.has('enabled'), all_days: fields.has('all_days'), version: fields.get('version'),
         vi: fields.get('vi'), en: fields.get('en'),
       });
       toast(T('Research form settings saved.', 'Đã lưu cấu hình form nghiên cứu.'));
@@ -68,20 +68,24 @@ async function renderQuiz(root) {
   root.querySelectorAll('[data-roster]').forEach(b => b.onclick = () => loadQuizRoster(b.dataset.roster));
 }
 
-function researchFormSettings(form, quizOpen) {
+function researchFormSettings(form, sets) {
+  const coveredDays = form.all_days ? ['day1', 'day2', 'day3', 'day4'] : ['day3'];
+  const quizOpen = sets.some(set => set.open && coveredDays.includes(set.slug));
   const status = !form.enabled ? T('Off', 'Đang tắt') : quizOpen
-    ? T('On', 'Đang bật') : T('On, waiting for Day 3 to open', 'Đã bật, chờ mở Day 3');
-  return `<details style="margin-top:8px">
-    <summary>${T('Research consent form', 'Form đồng ý nghiên cứu')} · ${status}</summary>
+    ? T('On', 'Đang bật') : T('On, waiting for a covered day to open', 'Đã bật, chờ mở ngày áp dụng');
+  return `<details class="card" style="padding:12px;margin-bottom:10px">
+    <summary>${T('Research consent form', 'Form đồng ý nghiên cứu')} · ${form.all_days ? 'Day 1–4' : 'Day 3'} · ${status}</summary>
     <form id="quiz-research-form">
-      <p class="muted">${T('Use the approved student notice. Changing the version or text asks students to choose again.',
-        'Dùng thông báo cho sinh viên đã được duyệt. Nếu đổi phiên bản hoặc nội dung, sinh viên sẽ được hỏi lại.')}</p>
+      <p class="muted">${T('Use the approved student notice. Changing the scope, version or text asks students to choose again.',
+        'Dùng thông báo cho sinh viên đã được duyệt. Nếu đổi phạm vi, phiên bản hoặc nội dung, sinh viên sẽ được hỏi lại.')}</p>
       <p><label>${T('Notice version', 'Phiên bản thông báo')}
         <input name="version" maxlength="80" value="${esc(form.version || '')}"></label></p>
       <p><label>${T('Vietnamese notice', 'Thông báo tiếng Việt')}<br>
         <textarea name="vi" rows="5" maxlength="12000">${esc(form.vi || '')}</textarea></label></p>
       <p><label>${T('English notice', 'Thông báo tiếng Anh')}<br>
         <textarea name="en" rows="5" maxlength="12000">${esc(form.en || '')}</textarea></label></p>
+      <p><label><input type="checkbox" name="all_days" ${form.all_days ? 'checked' : ''}>
+        ${T('Apply to Day 1–4', 'Áp dụng cho Day 1–4')}</label></p>
       <p><label><input type="checkbox" name="enabled" ${form.enabled ? 'checked' : ''}>
         ${T('Show form to students', 'Hiện form cho sinh viên')}</label></p>
       <button type="submit" class="btn pri">${T('Save settings', 'Lưu cấu hình')}</button>
