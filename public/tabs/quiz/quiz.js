@@ -63,6 +63,8 @@ async function renderQuiz(root) {
       button.disabled = false;
     }
   };
+  const responses = root.querySelector('#quiz-research-responses');
+  if (responses) responses.onclick = () => loadResearchResponses(classId, responses);
   root.querySelectorAll('[data-roster]').forEach(b => b.onclick = () => loadQuizRoster(b.dataset.roster));
 }
 
@@ -84,7 +86,42 @@ function researchFormSettings(form, quizOpen) {
         ${T('Show form to students', 'Hiện form cho sinh viên')}</label></p>
       <button type="submit" class="btn pri">${T('Save settings', 'Lưu cấu hình')}</button>
     </form>
+    <p><button type="button" class="btn" id="quiz-research-responses">
+      ${T('View responses', 'Xem phản hồi')}</button></p>
+    <div id="quiz-research-response-list" aria-live="polite"></div>
   </details>`;
+}
+
+
+async function loadResearchResponses(classId, button) {
+  const list = button.closest('details').querySelector('#quiz-research-response-list');
+  button.disabled = true;
+  list.textContent = T('Loading…', 'Đang tải…');
+  try {
+    const data = await api('/api/quiz?cls=' + encodeURIComponent(classId) + '&research_responses=1');
+    if (S.cls !== classId || !list.isConnected) return;
+    if (!data.responses.length) {
+      list.textContent = T('No responses recorded.', 'Chưa có phản hồi được ghi nhận.');
+      return;
+    }
+    const rows = data.responses.map(response => {
+      const date = new Date(response.decided_at * 1000)
+        .toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' });
+      const version = response.notice_version.replace(/:([a-f0-9]{8})[a-f0-9]{56}$/, ' · $1');
+      const current = response.notice_version === data.current_version ? T(' (current)', ' (hiện tại)') : '';
+      return `<tr><td>${esc(response.sid)}</td>
+        <td>${response.agreed ? T('Agreed', 'Đồng ý') : T('Declined', 'Không đồng ý')}</td>
+        <td>${esc(date)}</td>
+        <td title="${esc(response.notice_version)}">${esc(version + current)}</td></tr>`;
+    }).join('');
+    list.innerHTML = `<table><thead><tr><th>${T('Student ID', 'MSSV')}</th>
+      <th>${T('Decision', 'Lựa chọn')}</th><th>${T('Time (Vietnam)', 'Giờ Việt Nam')}</th>
+      <th>${T('Notice version', 'Phiên bản thông báo')}</th></tr></thead><tbody>${rows}</tbody></table>`;
+  } catch {
+    list.textContent = T('Could not load responses.', 'Không tải được phản hồi.');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 

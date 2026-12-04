@@ -964,6 +964,18 @@ def staff_quiz_get(self, con, me, query):
     row = con.execute('SELECT id, course, name FROM classes WHERE id=?', (cid,)).fetchone()
     if not row:
         return self.send_json({'error': 'not found'}, 404)
+    if query.get('research_responses') == ['1']:
+        if me['role'] != 'admin' or row['course'] != 'SE010':
+            return self.send_json(NO_RIGHT, 403)
+        config = _quiz_research_config(con, cid)
+        current = _quiz_versioned_notice(config)['version'] if config and config['version'] else None
+        decisions = con.execute(
+            'SELECT sid, notice_version, agreed, decided_at FROM quiz_research_consent '
+            'WHERE class_id=? ORDER BY decided_at DESC, sid, notice_version', (cid,))
+        return self.send_json({
+            'current_version': current,
+            'responses': [{**dict(item), 'agreed': bool(item['agreed'])} for item in decisions],
+        })
     banks = list_banks(row['course'])
     sets = []
     for b in banks:
@@ -1173,6 +1185,10 @@ def _quiz_research_notice(con, cid, course):
     opened = con.execute("SELECT open FROM quiz_publish WHERE class_id=? AND slug='day3'", (cid,)).fetchone()
     if not opened or not opened['open']:
         return None
+    return _quiz_versioned_notice(config)
+
+
+def _quiz_versioned_notice(config):
     notice = {key: config[key] for key in ('version', 'vi', 'en')}
     # If text changes, a decision for the old text must not count for the new notice.
     if not config.get('legacy'):
