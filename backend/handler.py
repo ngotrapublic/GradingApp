@@ -1151,6 +1151,7 @@ def public_quiz_me(self, con):
         wait = max(0, int(math.ceil(until - time.time())))
         bank = load_bank(row['course'], s['slug'])
         window = _quiz_window(con, row['id'], s['slug'], qu['sid'], bank)
+        first = _quiz_first_review_attempt(con, row['id'], qu['sid'], s['slug'], bank)
         preread = con.execute('SELECT done FROM quiz_preread WHERE class_id=? AND slug=? AND sid=?',
                               (row['id'], s['slug'], qu['sid'])).fetchone()
         sets.append({
@@ -1162,7 +1163,8 @@ def public_quiz_me(self, con):
             'tries': best['tries'] or 0,
             'passed': passed,
             'solutions_seen': attended,
-            'needs_explanations': passed and not attended,
+            'needs_explanations': not attended and (passed or bool(first and first['follow_up'] is None)),
+            'application_pending': bool(first and first['follow_up'] is None),
             'attendance_done': attended,
             'leave_count': leaves,
             'cooldown_sec': wait if not attended else 0,
@@ -1272,6 +1274,32 @@ def _quiz_window(con, cid, slug, sid, bank):
 
 
 QUIZ_EXPIRED = err('The 60-minute review session has ended.', 'Phiên ôn tập 60 phút đã kết thúc.')
+
+
+def _quiz_first_review_attempt(con, cid, sid, slug, bank):
+    if not (bank or {}).get('first_attempt_review'):
+        return None
+    anchors = {q['id'] for forms in bank['required_questions'] for q in forms}
+    attempts = con.execute(
+        'SELECT * FROM quiz_attempts WHERE class_id=? AND sid=? AND slug=? '
+        'AND answers IS NOT NULL AND answers<>? ORDER BY submitted_at, id',
+        (cid, sid, slug, json.dumps({'__left': 1})))
+    for attempt in attempts:
+        if any(q['id'] in anchors for q in json.loads(attempt['paper'])):
+            return attempt
+    return None
+
+
+def _quiz_first_review_payload(attempt, bank, pass_score):
+    anchors = {q['id'] for forms in bank['required_questions'] for q in forms}
+    paper = [q for q in json.loads(attempt['paper']) if q['id'] in anchors]
+    _, _, review = grade_paper(paper, json.loads(attempt['answers']))
+    return {
+        'attempt_id': attempt['id'], 'slug': attempt['slug'],
+        'score': attempt['score'], 'total': attempt['total'], 'pass_score': pass_score,
+        'needs_explanations': True, 'review': review, 'follow_up': _quiz_follow_up(bank),
+        'first_attempt_review': True, 'hide_outcome': True,
+    }
 
 
 def _quiz_follow_up(bank):
@@ -1410,6 +1438,10 @@ def public_quiz_start(self, con, qu, body):
             'leave_count': leaves,
         }, 403)
     bank = load_bank(row['course'], slug)
+    first = _quiz_first_review_attempt(con, cid, qu['sid'], slug, bank)
+    if first and first['follow_up'] is None:
+        return self.send_json(err('Complete the application questions before retrying.',
+                                  'Hãy hoàn tất câu áp dụng trước khi làm lại.'), 409)
     window = _quiz_window(con, cid, slug, qu['sid'], bank)
     if window and time.time() >= window[1]:
         return self.send_json(QUIZ_EXPIRED, 403)
@@ -1424,10 +1456,11 @@ def public_quiz_start(self, con, qu, body):
                 'Hãy đọc lý thuyết trước, rồi mới bắt đầu quiz.'), 403)
     import random as _random
     rng = _random.Random(f"{qu['sid']}|{cid}|{slug}|{secrets.token_hex(8)}")
-    paper, client = build_paper(bank, n_pick=s['n_pick'], rng=rng)
+    attempt_bank = {**bank, 'required_questions': []} if first else bank
+    paper, client = build_paper(attempt_bank, n_pick=s['n_pick'], rng=rng)
     if not paper:
         return self.send_json(err('Empty quiz bank.', 'Ngân hàng câu hỏi trống.'), 400)
-    if (bank or {}).get('session_minutes'):
+    if (bank or {}).get('session_minutes') or (bank or {}).get('first_attempt_review'):
         for question in client:
             question.pop('hint', None)
     prior = con.execute(
@@ -1509,6 +1542,10 @@ def public_quiz_submit(self, con, qu, body):
         score, total, passed = att['score'], att['total'], att['passed']
         left = False
     else:
+        if not left:
+            first = _quiz_first_review_attempt(con, cid, qu['sid'], att['slug'], bank)
+            if first and first['follow_up'] is None:
+                return self.send_json(_quiz_first_review_payload(first, bank, pass_score))
         if window and time.time() >= window[1]:
             return self.send_json({**QUIZ_EXPIRED, 'expired': True})
         if not isinstance(answers, dict):
@@ -1546,6 +1583,9 @@ def public_quiz_submit(self, con, qu, body):
         con.commit()
         return self.send_json(_quiz_leave_result(con, att, pass_score))
     con.commit()
+    first = _quiz_first_review_attempt(con, cid, qu['sid'], att['slug'], bank)
+    if first and first['follow_up'] is None:
+        return self.send_json(_quiz_first_review_payload(first, bank, pass_score))
     if not passed:
         return self.send_json(out)
     rev = con.execute(
@@ -1560,7 +1600,7 @@ def public_quiz_submit(self, con, qu, body):
         'slug': att['slug'],
         'needs_explanations': True,
         'review': review,
-        'follow_up': _quiz_follow_up(bank),
+        'follow_up': [] if (bank or {}).get('first_attempt_review') else _quiz_follow_up(bank),
         'finish_wait_sec': max(0, math.ceil(window[0] - time.time())) if window else 0,
         'seconds_remaining': max(0, math.ceil(window[1] - time.time())) if window else None,
         'total': total,
@@ -1579,17 +1619,20 @@ def public_quiz_review(self, con, qu, body):
         (cid, slug, qu['sid'])).fetchone()
     if rev and rev['seen']:
         return self.send_json({'attendance_done': True, 'slug': slug})
-    att, payload = _review_from_pass(con, cid, qu['sid'], slug)
-    if not att:
-        return self.send_json(err('No passing attempt to review.', 'Chưa có bài đạt để xem giải thích.'), 404)
     row = con.execute('SELECT course FROM classes WHERE id=?', (cid,)).fetchone()
     s = _quiz_settings(con, cid, row['course'], slug) if row else None
     bank = load_bank(row['course'], slug) if row else None
+    first = _quiz_first_review_attempt(con, cid, qu['sid'], slug, bank)
+    if first and first['follow_up'] is None:
+        return self.send_json(_quiz_first_review_payload(first, bank, s['pass_score']))
+    att, payload = _review_from_pass(con, cid, qu['sid'], slug)
+    if not att:
+        return self.send_json(err('No attempt to review.', 'Chưa có bài để xem giải thích.'), 404)
     window = _quiz_window(con, cid, slug, qu['sid'], bank)
     if window and time.time() >= window[1]:
         return self.send_json(QUIZ_EXPIRED, 403)
     return self.send_json({
-        'follow_up': _quiz_follow_up(bank),
+        'follow_up': [] if (bank or {}).get('first_attempt_review') else _quiz_follow_up(bank),
         'finish_wait_sec': max(0, math.ceil(window[0] - time.time())) if window else 0,
         'seconds_remaining': max(0, math.ceil(window[1] - time.time())) if window else None,
         'needs_explanations': True,
@@ -1607,36 +1650,54 @@ def public_quiz_finish_explain(self, con, qu, body):
     """Mark attendance after the student finishes all forced explanations."""
     cid = qu['class_id']
     slug = str(body.get('slug') or '').strip()
-    att, payload = _review_from_pass(con, cid, qu['sid'], slug)
-    if not att:
-        return self.send_json(err('No passing attempt.', 'Chưa có bài đạt.'), 404)
     row = con.execute('SELECT course FROM classes WHERE id=?', (cid,)).fetchone()
     s = _quiz_settings(con, cid, row['course'], slug) if row else None
     bank = load_bank(row['course'], slug) if row else None
+    first = _quiz_first_review_attempt(con, cid, qu['sid'], slug, bank)
+    first_review = bool(first and (first['follow_up'] is None or body.get('attempt_id') == first['id']))
+    if first_review:
+        att = first
+        payload = {'score': att['score'], 'total': att['total']}
+    else:
+        att, payload = _review_from_pass(con, cid, qu['sid'], slug)
+    if not att:
+        return self.send_json(err('No attempt to review.', 'Chưa có bài để xem giải thích.'), 404)
     window = _quiz_window(con, cid, slug, qu['sid'], bank)
     seen = con.execute('SELECT seen FROM quiz_reveal WHERE class_id=? AND slug=? AND sid=?',
                        (cid, slug, qu['sid'])).fetchone()
-    follow_up_review = []
-    if not (seen and seen['seen']):
+    previous = json.loads(att['follow_up']) if first_review and att['follow_up'] else None
+    follow_up_review = previous['review'] if previous else []
+    if not previous and not (seen and seen['seen']):
         if window and time.time() >= window[1]:
             return self.send_json(QUIZ_EXPIRED, 403)
         if window and time.time() < window[0]:
             return self.send_json(err('You can finish from minute 30.', 'Bạn có thể hoàn tất từ phút 30.'), 403)
         follow_up = (bank or {}).get('follow_up', [])
+        if (bank or {}).get('first_attempt_review') and not first_review:
+            follow_up = []
         if follow_up:
             answers = body.get('follow_up')
             if not isinstance(answers, dict) or any(
                 type(answers.get(q['id'])) is not int or not 0 <= answers[q['id']] < len(q['choices'])
                 for q in follow_up
             ):
-                return self.send_json(err('Answer both application questions.', 'Hãy trả lời cả hai câu áp dụng.'), 400)
+                return self.send_json(err('Answer all application questions.', 'Hãy trả lời tất cả câu áp dụng.'), 400)
             _, _, follow_up_review = grade_paper(follow_up, answers)
             saved = con.execute(
                 'UPDATE quiz_attempts SET follow_up=? WHERE id=? AND follow_up IS NULL RETURNING id',
-                (json.dumps(follow_up_review), att['id'])).fetchone()
+                (json.dumps({'submitted_at': time.time(), 'review': follow_up_review}
+                            if first_review else follow_up_review), att['id'])).fetchone()
             if not saved:
                 existing = con.execute('SELECT follow_up FROM quiz_attempts WHERE id=?', (att['id'],)).fetchone()
-                follow_up_review = json.loads(existing['follow_up'])
+                recorded = json.loads(existing['follow_up'])
+                follow_up_review = recorded['review'] if first_review else recorded
+    if not att['passed']:
+        con.commit()
+        return self.send_json({
+            'ok': True, 'attendance_done': False, 'passed': False, 'slug': slug,
+            'score': payload['score'], 'total': payload['total'], 'pass_score': s['pass_score'],
+            'follow_up_review': follow_up_review,
+        })
     con.execute(
         'INSERT INTO quiz_reveal (class_id, slug, sid, seen, first_pass) VALUES (?,?,?,1,?) '
         'ON CONFLICT(class_id, slug, sid) DO UPDATE SET seen=1, first_pass=COALESCE(quiz_reveal.first_pass, excluded.first_pass)',

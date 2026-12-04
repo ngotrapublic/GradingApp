@@ -298,7 +298,7 @@ function renderHome(app) {
       btn = '';
     } else if (s.needs_explanations) {
       badge = `<span class="badge warn">${T('Finish answer review', 'Cần xem lại đáp án')}</span>`;
-      btn = `<p class="muted">${T('Read every question’s answer before attendance is recorded. Result is shown only at the end.', 'Phải xem hết đáp án từng câu mới điểm danh. Kết quả chỉ hiện ở cuối.')}</p>
+      btn = `<p class="muted">${s.application_pending ? T('Review three questions, then apply what you learned.', 'Xem lại ba câu rồi làm câu áp dụng.') : T('Review the answers to complete this attempt.', 'Xem lại đáp án để hoàn tất lượt này.')}</p>
         <button class="big on" data-explain="${esc(s.slug)}">${T('Continue answer review', 'Tiếp tục xem đáp án')}</button>`;
     } else if (s.passed) {
       badge = `<span class="badge ok">${T('Passed', 'Đạt')} ${s.best}/${s.n_pick}</span>`;
@@ -538,6 +538,7 @@ function beginExplain(payload) {
   Q.paper = null;
   Q.explain = {
     slug: payload.slug,
+    attemptId: payload.attempt_id,
     score: payload.score,
     total: payload.total,
     pass_score: payload.pass_score,
@@ -754,10 +755,13 @@ function renderExplain(app) {
     });
   }
   const last = E.i + 1 >= n;
+  const continueLabel = E.followUp.length
+    ? T('Continue to application questions', 'Tiếp tới câu áp dụng')
+    : T('Continue to attendance', 'Tiếp tới điểm danh');
   h += `<div class="explain"><b>${T('Explanation', 'Giải thích')}</b>: ${quizMath(q.explain || 'This is the correct idea for this item.')}</div>
     </div>
     <p class="muted" id="explainWait"></p>
-    <button class="big on" id="next">${last ? T('Continue to attendance', 'Tiếp tới điểm danh') : T('Next', 'Tiếp')}</button>
+    <button class="big on" id="next">${last ? continueLabel : T('Next', 'Tiếp')}</button>
     </main>`;
   app.innerHTML = h;
   bindLangToggle(app);
@@ -765,7 +769,7 @@ function renderExplain(app) {
   const out = $('#out'); if (out) out.onclick = signOut;
   const next = $('#next');
   const waitEl = $('#explainWait');
-  const doneLabel = last ? T('Continue to attendance', 'Tiếp tới điểm danh') : T('Next', 'Tiếp');
+  const doneLabel = last ? continueLabel : T('Next', 'Tiếp');
   if (E._timer) clearInterval(E._timer);
   const tick = () => {
     if (!Q.explain || Q.explain !== E) { clearInterval(E._timer); return; }
@@ -822,7 +826,8 @@ function showAttendanceAsk() {
   if (!E) return;
   if (E._timer) clearInterval(E._timer);
   const app = $('#app');
-  const askLabel = T("I'm done — please mark my attendance", 'Em xong rồi — thầy điểm danh giúp em');
+  const askLabel = E.followUp.length ? T('Submit application answers', 'Nộp câu áp dụng')
+    : T("I'm done — please mark my attendance", 'Em xong rồi — thầy điểm danh giúp em');
   const application = E.followUp.map(q => `<fieldset class="card qcard">
     <legend>${quizMath(q.stem)}</legend>
     ${q.choices.map((choice, index) => `<label><input type="radio" name="${esc(q.id)}"
@@ -868,7 +873,7 @@ async function finishExplain() {
   const E = Q.explain;
   if (!E) return;
   const slug = E.slug;
-  const j = await post('/api/public/quiz/finish_explain', { slug, follow_up: E.followAnswers });
+  const j = await post('/api/public/quiz/finish_explain', { slug, attempt_id: E.attemptId, follow_up: E.followAnswers });
   if (!j) return;
   const score = j.score != null ? j.score : E.score;
   const total = j.total != null ? j.total : E.total;
@@ -876,11 +881,11 @@ async function finishExplain() {
   Q.explain = null;
   Q.result = null;
   const app = $('#app');
-  app.innerHTML = headBar() + `<main><div class="card result pass">
-    <div>${T('Passed', 'Đạt')}</div>
+  app.innerHTML = headBar() + `<main><div class="card result ${j.passed ? 'pass' : 'fail'}">
+    <div>${j.passed ? T('Passed', 'Đạt') : T('Not passed', 'Chưa đạt')}</div>
     <div class="score">${esc(String(score))} / ${esc(String(total))}</div>
     <div class="muted">${T('Pass mark', 'Mốc đạt')}: ${esc(String(passScore))}/${esc(String(total))}</div>
-    <p class="muted"><b>${T('You are on the attendance list. The lecturer can mark you now — you may leave.', 'Bạn đã có trong danh sách điểm danh. Thầy có thể điểm danh — bạn có thể ra về.')}</b></p>
+    <p class="muted"><b>${j.passed ? T('You are on the attendance list. The lecturer can mark you now — you may leave.', 'Bạn đã có trong danh sách điểm danh. Thầy có thể điểm danh — bạn có thể ra về.') : T('Application submitted. You can retry the quiz.', 'Đã nộp phần áp dụng. Bạn có thể làm lại quiz.')}</b></p>
   </div>
   ${(j.follow_up_review || []).map(q => `<div class="card qcard">
     <div>${quizMath(q.stem)}</div>

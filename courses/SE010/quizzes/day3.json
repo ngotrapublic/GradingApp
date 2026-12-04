@@ -609,5 +609,94 @@
         "image": "/quiz/theory/day3/07.jpg"
       }
     ]
-  }
+  },
+  "first_attempt_review": true,
+  "required_questions": [
+    [
+      {
+        "id": "d3-mos-before",
+        "type": "mcq",
+        "stem": "Use the ideal long-channel model. An enhancement NMOS has V_T = 0.8 V, V_GS = 2.4 V, and V_DS = 0.9 V. Which region is it in, and why?",
+        "choices": [
+          "Cutoff, because the drain voltage is below the gate voltage.",
+          "Linear, because the transistor is on and V_DS is below the overdrive.",
+          "Saturation, because the gate voltage exceeds the threshold.",
+          "Linear, because drain voltage must exceed the overdrive in that region."
+        ],
+        "answer": 1,
+        "explain": "The device is on because V_GS exceeds V_T. The overdrive is 1.6 V, and 0.9 V is below it, so the device is in the linear region."
+      }
+    ],
+    [
+      {
+        "id": "d3-bjt-before",
+        "type": "mcq",
+        "stem": "An NPN transistor stays in forward-active operation at constant I_B. With the Early effect included, what happens to I_C when V_CE rises?",
+        "choices": [
+          "I_C falls slightly because the collector depletion region widens.",
+          "I_C is constant because I_B does not change.",
+          "I_C increases slightly because the effective neutral base narrows.",
+          "I_C increases slightly because the effective neutral base widens."
+        ],
+        "answer": 2,
+        "explain": "Higher collector reverse bias widens its depletion region into the base. The neutral base narrows, and I_C increases slightly at the same I_B."
+      }
+    ],
+    [
+      {
+        "id": "d3-cmos-before",
+        "type": "mcq",
+        "stem": "A CMOS inverter drives twice its original load capacitance. Switching activity, frequency and supply voltage stay fixed. What happens to its load-switching power?",
+        "choices": [
+          "It halves because the load takes longer to charge.",
+          "It stays the same because the supply voltage is fixed.",
+          "It quadruples because charging energy scales with capacitance squared.",
+          "It doubles because charging energy scales linearly with load capacitance."
+        ],
+        "answer": 3,
+        "explain": "P_dyn = a C_L V_DD^2 f. Doubling C_L doubles load-switching power when the other terms stay fixed."
+      }
+    ]
+  ],
+  "follow_up": [
+    {
+      "id": "d3-mos-after",
+      "type": "mcq",
+      "stem": "Use the ideal long-channel model. An enhancement NMOS has V_T = 0.7 V and V_GS = 2.2 V. What happens as V_DS rises from 0.8 to 1.8 V?",
+      "choices": [
+        "Linear to saturation, because V_DS crosses the 1.5 V overdrive.",
+        "Saturation to linear, because V_DS crosses the 1.5 V overdrive.",
+        "Linear throughout, because V_DS never reaches V_GS.",
+        "Saturation throughout, because V_GS exceeds V_T."
+      ],
+      "answer": 0,
+      "explain": "The overdrive is 2.2 − 0.7 = 1.5 V. The initial drain voltage is below it and the final drain voltage is above it, so the NMOS moves from linear operation into saturation."
+    },
+    {
+      "id": "d3-bjt-after",
+      "type": "mcq",
+      "stem": "Two forward-active BJTs have the same initial I_C. The magnitudes of their Early voltages are 50 V for A and 100 V for B. At fixed base drive, which has the smaller increase in I_C for the same small rise in V_CE?",
+      "choices": [
+        "A, because smaller Early voltage gives a flatter output curve.",
+        "B, because larger Early voltage gives a flatter output curve.",
+        "B, because larger Early voltage gives a steeper output curve.",
+        "Neither, because they start at the same collector current."
+      ],
+      "answer": 1,
+      "explain": "At the same collector current, the Early-effect model gives r_o ≈ V_A/I_C. B has larger output resistance and a flatter output curve, so its current changes less."
+    },
+    {
+      "id": "d3-cmos-after",
+      "type": "mcq",
+      "stem": "A CMOS gate now drives twice its original load capacitance, while its supply voltage is halved. Switching activity and frequency stay fixed. What happens to load-switching power?",
+      "choices": [
+        "It stays the same because capacitance and voltage cancel linearly.",
+        "It doubles because only capacitance affects load-switching power.",
+        "It falls to one half because twice the capacitance is multiplied by one quarter of the squared voltage.",
+        "It falls to one quarter because only the squared voltage affects load-switching power."
+      ],
+      "answer": 2,
+      "explain": "P_dyn = a C_L V_DD^2 f. The power ratio is 2 × (1/2)^2 = 1/2."
+    }
+  ]
 }
