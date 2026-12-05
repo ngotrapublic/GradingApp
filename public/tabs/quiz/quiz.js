@@ -51,8 +51,8 @@ async function renderQuiz(root) {
     try {
       const fields = new FormData(researchForm);
       await api('/api/quiz', {
-        cls: +classId, slug: 'day3', action: 'research_notice',
-        enabled: fields.has('enabled'), all_days: fields.has('all_days'), version: fields.get('version'),
+        cls: +classId, action: 'research_notice',
+        enabled: fields.has('enabled'), version: fields.get('version'),
         vi: fields.get('vi'), en: fields.get('en'),
       });
       toast(T('Research form settings saved.', 'Đã lưu cấu hình form nghiên cứu.'));
@@ -69,24 +69,26 @@ async function renderQuiz(root) {
 }
 
 function researchFormSettings(form, sets) {
-  const coveredDays = form.all_days ? ['day1', 'day2', 'day3', 'day4'] : ['day3'];
-  const quizOpen = sets.some(set => set.open && coveredDays.includes(set.slug));
-  const status = !form.enabled ? T('Off', 'Đang tắt') : quizOpen
-    ? T('On', 'Đang bật') : T('On, waiting for a covered day to open', 'Đã bật, chờ mở ngày áp dụng');
+  const enabled = form.enabled && form.all_days;
+  const oldNotice = !form.all_days && form.version;
+  const quizOpen = sets.some(set => set.open && ['day1', 'day2', 'day3', 'day4'].includes(set.slug));
+  const status = !enabled ? T('Off', 'Đang tắt') : quizOpen
+    ? T('On', 'Đang bật') : T('On, waiting for a quiz to open', 'Đã bật, chờ mở quiz');
   return `<details class="card" style="padding:12px;margin-bottom:10px">
-    <summary>${T('Research consent form', 'Form đồng ý nghiên cứu')} · ${form.all_days ? 'Day 1–4' : 'Day 3'} · ${status}</summary>
+    <summary>${T('Research consent form', 'Form đồng ý nghiên cứu')} · Day 1–4 · ${status}</summary>
     <form id="quiz-research-form">
-      <p class="muted">${T('Use the approved student notice. Changing the scope, version or text asks students to choose again.',
-        'Dùng thông báo cho sinh viên đã được duyệt. Nếu đổi phạm vi, phiên bản hoặc nội dung, sinh viên sẽ được hỏi lại.')}</p>
+      <p class="muted">${oldNotice
+        ? T('Review the previous notice for Day 1–4 before enabling the shared form.',
+          'Rà soát thông báo cũ để áp dụng cho Day 1–4 trước khi bật form chung.')
+        : T('Changing the notice version or text asks students to choose again.',
+          'Nếu đổi phiên bản hoặc nội dung thông báo, sinh viên sẽ được hỏi lại.')}</p>
       <p><label>${T('Notice version', 'Phiên bản thông báo')}
         <input name="version" maxlength="80" value="${esc(form.version || '')}"></label></p>
       <p><label>${T('Vietnamese notice', 'Thông báo tiếng Việt')}<br>
         <textarea name="vi" rows="5" maxlength="12000">${esc(form.vi || '')}</textarea></label></p>
       <p><label>${T('English notice', 'Thông báo tiếng Anh')}<br>
         <textarea name="en" rows="5" maxlength="12000">${esc(form.en || '')}</textarea></label></p>
-      <p><label><input type="checkbox" name="all_days" ${form.all_days ? 'checked' : ''}>
-        ${T('Apply to Day 1–4', 'Áp dụng cho Day 1–4')}</label></p>
-      <p><label><input type="checkbox" name="enabled" ${form.enabled ? 'checked' : ''}>
+      <p><label><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}>
         ${T('Show form to students', 'Hiện form cho sinh viên')}</label></p>
       <button type="submit" class="btn pri">${T('Save settings', 'Lưu cấu hình')}</button>
     </form>
